@@ -39,6 +39,7 @@ from .const import (
     API_SHADECOMMAND,
     API_SHADES,
     API_TILTCOMMAND,
+    COMMAND_DELAY,
     DOMAIN,
     EVT_CONNECTED,
     EVT_ETHERNET,
@@ -463,6 +464,8 @@ class ESPSomfyAPI:
         self._can_update = False
         self._config_entry_id = config_entry_id
         self._configured = False
+        # Serializes commands (FIFO) so concurrent service calls don't collide on the radio.
+        self._command_lock = asyncio.Lock()
 
     @property
     def shades(self) -> Any:
@@ -838,12 +841,16 @@ class ESPSomfyAPI:
         await self.put_command(API_SETSENSOR, {"shadeId": shade_id, "windy": windy})
 
     async def put_command(self, command, data):
-        """Send a put command to the device."""
-        async with self._session.put(f"{self._api_url}{command}", json=data) as resp:
-            if resp.status == 200:
-                pass
-            else:
-                _LOGGER.error(await resp.text())
+        """Send a put command to the device, one at a time."""
+        async with self._command_lock:
+            try:
+                async with self._session.put(
+                    f"{self._api_url}{command}", json=data
+                ) as resp:
+                    if resp.status != 200:
+                        _LOGGER.error(await resp.text())
+            finally:
+                await asyncio.sleep(COMMAND_DELAY)
 
     async def login(self, data):
         """Log in to the EPSSomfy hardware device."""
@@ -872,23 +879,11 @@ class ESPSomfyAPI:
 
     async def group_command(self, data):
         """Send commands to ESPSomfyRTS via PUT request."""
-        async with self._session.put(
-            f"{self._api_url}{API_GROUPCOMMAND}", json=data
-        ) as resp:
-            if resp.status == 200:
-                pass
-            else:
-                _LOGGER.error(await resp.text())
+        await self.put_command(API_GROUPCOMMAND, data)
 
     async def tilt_command(self, data):
         """Send tilt commands to ESPSomfyRTS via PUT request."""
-        async with self._session.put(
-            f"{self._api_url}{API_TILTCOMMAND}", json=data
-        ) as resp:
-            if resp.status == 200:
-                pass
-            else:
-                _LOGGER.error(await resp.text())
+        await self.put_command(API_TILTCOMMAND, data)
 
     async def get_initial(self):
         """Get the initial config from ESPSomfy RTS."""

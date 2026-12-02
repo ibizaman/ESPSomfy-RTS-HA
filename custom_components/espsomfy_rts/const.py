@@ -18,6 +18,8 @@ API_SETSENSOR = "/setSensor"
 API_BACKUP = "/backup"
 API_REBOOT = "/reboot"
 API_RESTORE = "/restore"
+# Seconds to wait after each command so its RF burst finishes before the next.
+COMMAND_DELAY = 0.4
 EVT_CONTROLLER = "controller"
 EVT_SHADESTATE = "shadeState"
 EVT_GROUPSTATE = "groupState"
